@@ -767,7 +767,8 @@ class Pincer(Ant):
         """Up and over the back like a scorpion; the forceps shut on the target at 0.4."""
         k = key(t, (0, 0.04), (0.20, 0.72), (0.29, 0.67), (0.40, 1.0), (0.56, 0.97), (0.68, 0.74), (0.90, 0.08), (1, 0.04))
         cock = key(t, (0, 0), (0.18, 30), (0.30, 46), (0.40, 0), (0.60, 0), (1, 0))      # tail tip held back, then flung
-        self.arc(p, 60 * k, 55 * k, 42 * k - cock * 0.2, 16 * k - cock * 0.4, 5 * k - cock * 0.5)
+        # Less than half a turn in all, body included: blends take the short way round.
+        self.arc(p, 53 * k, 48 * k, 37 * k - cock * 0.2, 14 * k - cock * 0.4, 4 * k - cock * 0.5)
         w = math.sin((t - 0.4) * 40) * float(smooth((t - 0.4) / 0.05)) * (1 - float(smooth((t - 0.45) / 0.22)))
         p.roll('ab4', 9 * w).yaw('ab5', 8 * w)
         self.clasp(p, key(t, (0, 5), (0.18, 34), (0.34, 40), (0.40, -5), (0.62, -4), (0.75, 12), (1, 5)))
@@ -924,7 +925,8 @@ class Spitter(Ant):
         shiver = math.sin(t * 160) * bump(t, 0.38, 0.62)
         p.shift(self.tx, x=-0.020 * up - 0.026 * kick, z=0.112 * up + 0.006 * kick)
         p.pitch(self.tx, 12 * up + 27 * k + 5 * kick + 0.8 * shiver)
-        p.pitch('petiole', 62 * k + 14 * tuck).pitch('abdomen', 46 * k + 16 * tuck).pitch('ab2', 26 * k + 44 * tuck - 9 * kick + 1.5 * shiver)
+        # Less than half a turn in all, body included: blends take the short way round.
+        p.pitch('petiole', 60 * k + 10 * tuck).pitch('abdomen', 44 * k + 12 * tuck).pitch('ab2', 20 * k + 20 * tuck - 9 * kick + 1.5 * shiver)
         p.pitch(self.hd, -8 * up - 17 * k + 6 * kick)
         self.gape(p, 4 + 22 * k)
         self.feel(p, t, 0.6)

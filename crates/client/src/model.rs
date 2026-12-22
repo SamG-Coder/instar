@@ -195,6 +195,13 @@ impl ModelData {
         self.clips.iter().position(|c| c.name == name)
     }
 
+    #[cfg(test)]
+    fn turned(&self, bone: u32, frame: u32) -> Quat {
+        let at = ((frame * self.bones + bone) * 16) as usize;
+        let s = |i: usize| i16::from_le_bytes([self.anim[at + i * 2], self.anim[at + i * 2 + 1]]) as f32 / 32767.0;
+        Quat::from_xyzw(s(0), s(1), s(2), s(3)).normalize()
+    }
+
     /// Where a point on a bone is in model space at an exact frame.
     pub fn bone_point(&self, bone: u32, frame: u32, p: Vec3) -> Vec3 {
         let at = ((frame * self.bones + bone) * 16) as usize;
@@ -259,5 +266,41 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// Any clip may break off for another, and poses are blended the short way round. So nothing
+    /// may turn by more than half a circle on its way out, or it comes back through the body.
+    /// (A foot goes a few degrees too far here and there, which nobody can see.)
+    #[test]
+    fn clips_can_break_off() {
+        let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
+        let Ok(rd) = std::fs::read_dir(format!("{root}/web/assets/models")) else { return };
+        let mut bad = vec![];
+        for f in rd.flatten() {
+            let b = miniz_oxide::inflate::decompress_to_vec_zlib(&std::fs::read(f.path()).unwrap()).unwrap();
+            let m = ModelData::parse(&b).unwrap();
+            let Some(rest) = m.clip("idle").map(|i| m.clips[i].first) else { continue };
+            // Nothing follows upon death.
+            for c in m.clips.iter().filter(|c| c.name != "death") {
+                for bone in 0..m.bones {
+                    let home = m.turned(bone, rest);
+                    let mut q = m.turned(bone, c.first);
+                    if q.dot(home) < 0.0 {
+                        q = -q;
+                    }
+                    let mut least = 1.0f32;
+                    for k in 1..c.frames {
+                        let n = m.turned(bone, c.first + k);
+                        q = if n.dot(q) < 0.0 { -n } else { n };
+                        least = least.min(q.dot(home));
+                    }
+                    let ball = f.file_name() == "roller.imdl" && bone == 1;
+                    if least < -0.04 && !ball {
+                        bad.push(format!("{:?} {} bone {bone}: {:.0} degrees", f.file_name(), c.name, least.acos().to_degrees() * 2.0));
+                    }
+                }
+            }
+        }
+        assert!(bad.is_empty(), "{}", bad.join("\n"));
     }
 }

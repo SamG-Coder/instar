@@ -1107,8 +1107,10 @@ class BombGait(Beetle):
 
     def curl(self, p, k, wag=0.0):
         """Swing the abdomen down and forward beneath the body, k = 0..1. The
-        tip leads and tucks in, so the swing needs little room."""
-        for b, a, lag, tuck in zip(self.CHAIN, (36, 54, 54, 44), (0.8, 0.55, 0.25, 0.0), (0, 0, 16, 26)):
+        tip leads and tucks in, so the swing needs little room. In all it stays
+        well below half a turn: poses are blended the short way round, and past
+        that the short way back would lead through the wing cases."""
+        for b, a, lag, tuck in zip(self.CHAIN, (34, 47, 46, 36), (0.8, 0.55, 0.25, 0.0), (0, 0, 16, 26)):
             q = min(max(k * 1.8 - lag, 0.0), 1.0) if k > 0.12 else k
             p.pitch(b, a * q + tuck * bump(k, 0.12, 0.98))
         p.shift('ab4', x=-0.045 * k).shift('ab3', x=-0.030 * k)      # the turret telescopes out
