@@ -1,0 +1,6 @@
+/target
+/build
+/web/pkg
+/.claude
+*.blend1
+__pycache__
