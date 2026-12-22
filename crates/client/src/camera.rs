@@ -185,6 +185,7 @@ impl Camera {
             focus: r.dist,
             planes,
             corners,
+            lit: None,
         }
     }
 

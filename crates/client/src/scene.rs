@@ -210,6 +210,9 @@ pub struct Scene {
     corpses: Vec<Corpse>,
     ruins: Vec<Ruin>,
     falling: Vec<Falling>,
+    /// Which way felled stalks go, if the director has a say.
+    #[cfg(feature = "film")]
+    pub lean: Option<f32>,
     stains: Vec<Stain>,
     /// Facing and moment of death of animals that left a carcass.
     fallen: Vec<(Vec2, u16, u32)>,
@@ -282,6 +285,8 @@ impl Scene {
             corpses: vec![],
             ruins: vec![],
             falling: vec![],
+            #[cfg(feature = "film")]
+            lean: None,
             stains: vec![],
             fallen: vec![],
             fog: vec![],
@@ -562,7 +567,10 @@ impl Scene {
                             at: Vec3::new(p.x, g, p.y),
                             turn,
                             scale,
+                            #[cfg(not(feature = "film"))]
                             lean: hash(id.0 as i32, 3, 9) * std::f32::consts::TAU,
+                            #[cfg(feature = "film")]
+                            lean: self.lean.unwrap_or(hash(id.0 as i32, 3, 9) * std::f32::consts::TAU),
                             age: 0.0,
                         });
                         if self.falling.len() > 400 {

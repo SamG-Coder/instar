@@ -59,7 +59,21 @@ pub struct Game {
     no_spiders: bool,
     bars: bool,
     clicks: u32,
+    /// What the film camera is set to, while one is running.
+    #[cfg(feature = "film")]
+    lens: Option<crate::film::Lens>,
+    #[cfg(feature = "film")]
+    look: (u32, u32),
+    /// Who acts something out without a reason, and since which tick.
+    #[cfg(feature = "film")]
+    poses: Vec<(instar_sim::slab::Eid, instar_sim::world::Act, u32)>,
+    /// Where nothing may lie about in front of the lens: middle and radius.
+    #[cfg(feature = "film")]
+    swept: Vec<(Vec2, f32)>,
 }
+
+#[cfg(feature = "film")]
+mod studio;
 
 fn backdrop(seed: u64) -> MatchConfig {
     let f = [Faction::Formic, Faction::Elytran, Faction::Vespine, Faction::Mantid];
@@ -125,6 +139,14 @@ impl Game {
             no_spiders: false,
             bars: false,
             clicks: seed,
+            #[cfg(feature = "film")]
+            lens: None,
+            #[cfg(feature = "film")]
+            look: (0, 1),
+            #[cfg(feature = "film")]
+            poses: vec![],
+            #[cfg(feature = "film")]
+            swept: vec![],
         };
         g.mood_changed(mood);
         g.settle();
@@ -547,6 +569,8 @@ impl Game {
             self.litter_due = false;
             if let Some(l) = &self.r.land {
                 let list = scatter::litter(&self.s.w.map, &l.heights, &self.scene.cast, self.s.w.cfg.seed as u32);
+                #[cfg(feature = "film")]
+                let list = list.into_iter().filter(|s| !self.swept.iter().any(|(p, r)| p.distance(Vec2::new(s.inst.pos.x, s.inst.pos.z)) < *r)).collect::<Vec<_>>();
                 if !list.is_empty() {
                     self.r.set_clutter(list);
                     self.scene.uncover();
@@ -565,9 +589,10 @@ impl Game {
         }
         self.cam.update(dt, self.r.land.as_ref().map(|l| &l.heights));
         self.view = self.cam.view(self.time);
+        let film = self.aim();
 
-        let mut over = Overlay { bars_for_all: self.bars, plain: self.menu.is_some(), ..Default::default() };
-        if self.menu.is_none() {
+        let mut over = Overlay { bars_for_all: self.bars, plain: film || self.menu.is_some(), ..Default::default() };
+        if self.menu.is_none() && !film {
             if let Some(l) = &self.r.land {
                 let mut h = Hands { s: &mut self.s, cam: &mut self.cam, scene: &mut self.scene, heights: &l.heights, view: &self.view, size: self.css, now };
                 self.ui.update(&mut h);
@@ -597,6 +622,12 @@ impl Game {
         };
         self.scene.build(&c, &over);
         self.r.render(&self.view, &self.scene.lists, self.time, self.cam.zoom(), 1.0).map_err(err)
+    }
+
+    /// Hand the picture over to the film camera, if there is one.
+    #[cfg(not(feature = "film"))]
+    fn aim(&mut self) -> bool {
+        false
     }
 
     fn drift(&mut self, dt: f32) {

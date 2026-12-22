@@ -1,7 +1,7 @@
 """Everything that leaves this folder for the public. Build first: sh tools/build.sh
 
-    python tools/release.py site [--url https://example.org/instar/]
-        build/site: the game for any https web space
+    python tools/release.py site [--url https://example.org/instar/] [--trailer film.mp4]
+        build/site: the game for any https web space, the trailer in trailer/
     python tools/release.py web
         build/release/instar-VERSION-web.zip: the same, packed
     python tools/release.py package windows-x64 [path/to/instar-server]
@@ -62,7 +62,7 @@ HOME = 'https://samg-coder.github.io/instar/'
 
 # ---------------------------------------------------------------- web space
 
-def site(to, url=None):
+def site(to, url=None, film=None):
     """web/ without the room server: rooms do not exist there, invitations do."""
     if not (ROOT / 'web/pkg/instar_bg.wasm').is_file():
         sys.exit('Build the game first: sh tools/build.sh')
@@ -80,6 +80,18 @@ def site(to, url=None):
                 ('name', 'twitter:card', 'summary_large_image')]
         page = page.replace('</head>', f'<link rel="canonical" href="{url}">\n' + ''.join(f'<meta {k}="{n}" content="{v}">\n' for k, n, v in tags) + '</head>')
     (to / 'index.html').write_text(page, 'utf8', newline='\n')
+    if film:
+        (to / 'trailer').mkdir()
+        shutil.copy(film, to / 'trailer/instar-trailer.mp4')
+        shutil.copy(ROOT / 'docs/trailer.jpg', to / 'trailer/trailer.jpg')
+        page = (ROOT / 'tools/trailer/page.html').read_text('utf8')
+        if url:
+            title = re.search(r'<title>(.*?)</title>', page)[1]
+            about = re.search(r'name="description" content="(.*?)"', page)[1]
+            tags = {'og:type': 'video.other', 'og:url': url + 'trailer/', 'og:title': title, 'og:description': about, 'og:image': url + 'trailer/trailer.jpg',
+                    'og:video': url + 'trailer/instar-trailer.mp4', 'og:video:type': 'video/mp4', 'og:video:width': '1920', 'og:video:height': '1080'}
+            page = page.replace('</head>', ''.join(f'<meta property="{k}" content="{v}">\n' for k, v in tags.items()) + '<meta name="twitter:card" content="summary_large_image">\n</head>')
+        (to / 'trailer/index.html').write_text(page, 'utf8', newline='\n')
     (to / 'LICENSE.txt').write_text((ROOT / 'LICENSE').read_text('utf8'), 'utf8', newline='\n')
     (to / 'THIRD-PARTY.txt').write_text(licences('instar-client', 'wasm32-unknown-unknown'), 'utf8', newline='\n')
     return to
@@ -231,10 +243,10 @@ def check(file):
 
 if __name__ == '__main__':
     match sys.argv[1:]:
-        case ['site']:
-            print(site(ROOT / 'build/site'))
-        case ['site', '--url', url]:
-            print(site(ROOT / 'build/site', url.rstrip('/') + '/'))
+        case ['site', *more] if len(more) % 2 == 0 and set(more[::2]) <= {'--url', '--trailer'}:
+            given = dict(zip(more[::2], more[1::2]))
+            url = given.get('--url')
+            print(site(ROOT / 'build/site', url and url.rstrip('/') + '/', given.get('--trailer')))
         case ['web']:
             pack(site(ROOT / 'build/site-packed'), f'instar-{VERSION}-web')
         case ['package', kind, *server]:

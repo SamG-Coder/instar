@@ -307,6 +307,8 @@ pub struct View {
     pub planes: [Vec4; 5],
     /// Where the corners of the screen meet the lowest ground.
     pub corners: [glam::Vec2; 4],
+    /// Cast shadows in this circle rather than between the corners.
+    pub lit: Option<(Vec3, f32)>,
 }
 impl View {
     pub fn sees(&self, c: Vec3, r: f32) -> bool {
@@ -410,6 +412,9 @@ pub struct Renderer {
     /// Triangles drawn per model in the last frame.
     tally: std::cell::RefCell<Vec<u32>>,
     frame_no: u32,
+    /// Takes the place of the screen while a film is made.
+    #[cfg(feature = "film")]
+    pub film: Option<crate::film::Reel>,
 }
 
 #[derive(Default, Clone, Copy, Debug)]
@@ -588,6 +593,8 @@ impl Renderer {
             stats: Stats::default(),
             tally: Default::default(),
             frame_no: 0,
+            #[cfg(feature = "film")]
+            film: None,
             gpu,
         };
         (r, shaders)
@@ -617,7 +624,10 @@ impl Renderer {
     }
 
     pub fn set_mood(&mut self, i: usize) {
-        self.mood = sky::mood(i);
+        self.set_moods(sky::mood(i));
+    }
+    pub fn set_moods(&mut self, m: sky::Mood) {
+        self.mood = m;
         (self.env, self.sh) = make_env(&self.gpu, &self.mood);
         self.rebind();
     }
@@ -863,7 +873,7 @@ impl Renderer {
             return false;
         }
         let px = r * v.proj_scale * self.targets.size.1 as f32 / (c - v.eye).length();
-        let k = if self.quality.high { 1.0 } else { 1.6 };
+        let k = if self.filming() { 0.3 } else if self.quality.high { 1.0 } else { 1.6 };
         let lod = if px > m.fine * k { 0 } else if px > 17.0 * k { 1 } else { 2 }.min(m.lods.len() - 1);
         if m.bones > 0 {
             i.mask[1] |= F_SKINNED;
@@ -883,11 +893,26 @@ impl Renderer {
         self.canvas
     }
 
+    #[cfg(feature = "film")]
+    fn filming(&self) -> bool {
+        self.film.is_some()
+    }
+    #[cfg(not(feature = "film"))]
+    fn filming(&self) -> bool {
+        false
+    }
+
     fn light_matrix(&self, v: &View) -> (Mat4, f32, f32) {
         // Fit the sun's view to the patch of ground on screen.
         let sun = self.mood.sun_dir;
         let up = if sun.y.abs() > 0.99 { Vec3::X } else { Vec3::Y };
         let look = Mat4::look_to_rh(Vec3::ZERO, -sun, up);
+        if let Some((at, r)) = v.lit {
+            let p = look.transform_point3(at);
+            let (near, far) = (-p.z - r - 10.0, -p.z + r);
+            let proj = Mat4::orthographic_rh(p.x - r, p.x + r, p.y - r, p.y + r, near, far);
+            return (proj * look, 2.0 * r / self.quality.shadow as f32, far - near);
+        }
         let (mut lo, mut hi) = (Vec3::splat(1e9), Vec3::splat(-1e9));
         for c in v.corners {
             for y in [0.0, 6.5] {
@@ -913,14 +938,17 @@ impl Renderer {
     pub fn render(&mut self, v: &View, lists: &Lists, time: f32, zoom_in: f32, wind: f32) -> Result<(), String> {
         let pipes = self.pipes.clone();
         let Some(pipes) = pipes.get() else { return Ok(()) };
-        let frame = match self.gpu.surface.get_current_texture() {
-            CurrentSurfaceTexture::Success(t) | CurrentSurfaceTexture::Suboptimal(t) => t,
-            CurrentSurfaceTexture::Outdated => {
-                self.gpu.resize(self.canvas);
-                return Ok(());
+        let filming = self.filming();
+        let frame = if filming { None } else {
+            match self.gpu.surface.get_current_texture() {
+                CurrentSurfaceTexture::Success(t) | CurrentSurfaceTexture::Suboptimal(t) => Some(t),
+                CurrentSurfaceTexture::Outdated => {
+                    self.gpu.resize(self.canvas);
+                    return Ok(());
+                }
+                CurrentSurfaceTexture::Timeout | CurrentSurfaceTexture::Occluded => return Ok(()),
+                _ => return Err("The drawing surface was lost.".into()),
             }
-            CurrentSurfaceTexture::Timeout | CurrentSurfaceTexture::Occluded => return Ok(()),
-            _ => return Err("The drawing surface was lost.".into()),
         };
         self.frame_no += 1;
         if self.bones_dirty {
@@ -997,7 +1025,7 @@ impl Renderer {
         for (o, l) in lights.iter_mut().zip(&near) {
             *o = **l;
         }
-        let blur = if q.dof { (zoom_in - 0.45).max(0.0) * 26.0 * size.1 as f32 / 1080.0 } else { 0.0 };
+        let blur = if q.dof && !filming { (zoom_in - 0.45).max(0.0) * 26.0 * size.1 as f32 / 1080.0 } else { 0.0 };
         let wd = glam::Vec2::new(0.83, 0.55).normalize();
         let data = FrameData {
             view_proj: v.view_proj,
@@ -1039,7 +1067,7 @@ impl Renderer {
                 p.draw_indexed(0..grid.2, 0, 0..land_count);
             }
             p.set_pipeline(&pipes.shadow_model);
-            self.clutter_pass(&mut p, &seen_chunks, zoom_in, Litter::Shadow, &mut st);
+            self.clutter_pass(&mut p, v, &seen_chunks, zoom_in, Litter::Shadow, &mut st);
             p.set_bind_group(0, &self.geo, &[]);
             self.models_pass(&mut p, &draws[Pass::Solid as usize], 1, &mut st);
             self.models_pass(&mut p, &draws[Pass::Unit as usize], 1, &mut st);
@@ -1065,7 +1093,7 @@ impl Renderer {
                 p.draw_indexed(0..grid.2, 0, 0..land_count);
             }
             p.set_pipeline(&pipes.pre_model);
-            self.clutter_pass(&mut p, &seen_chunks, zoom_in, Litter::Depth, &mut st);
+            self.clutter_pass(&mut p, v, &seen_chunks, zoom_in, Litter::Depth, &mut st);
         }
         if q.ssao {
             let bg = |ao: &TextureView| {
@@ -1098,6 +1126,10 @@ impl Renderer {
             });
             p.set_bind_group(0, &self.lit, &[]);
             p.set_stencil_reference(0);
+            #[cfg(feature = "film")]
+            if let Some(f) = &self.film {
+                f.backdrop(&mut p);
+            }
             p.set_pipeline(&pipes.model);
             self.models_pass(&mut p, &draws[Pass::Solid as usize], 0, &mut st);
             p.set_stencil_reference(1);
@@ -1134,7 +1166,7 @@ impl Renderer {
                 }
             }
             p.set_pipeline(&pipes.model);
-            self.clutter_pass(&mut p, &seen_chunks, zoom_in, Litter::Lit, &mut st);
+            self.clutter_pass(&mut p, v, &seen_chunks, zoom_in, Litter::Lit, &mut st);
             p.set_bind_group(0, &self.lit, &[]);
             if water_count > 0 {
                 p.set_pipeline(&pipes.water);
@@ -1175,25 +1207,68 @@ impl Renderer {
                 p.draw(0..6, 0..drops);
             }
         }
+        self.stats = st;
+        let Some(frame) = frame else {
+            #[cfg(feature = "film")]
+            if let Some(f) = &mut self.film {
+                f.add(&self.gpu, &mut enc, &self.lit, &self.targets.resolved, &self.targets.depth_only, &self.white);
+            }
+            self.gpu.queue.submit([enc.finish()]);
+            return Ok(());
+        };
         self.post(pipes, &mut enc, &frame.texture.create_view(&Default::default()), lists.bars.len() as u32);
         self.gpu.queue.submit([enc.finish()]);
         self.gpu.queue.present(frame);
         #[cfg(target_arch = "wasm32")]
         self.time_frame();
-        self.stats = st;
         Ok(())
     }
 
+    /// Load the film: from now on pictures are added up instead of shown.
+    #[cfg(feature = "film")]
+    pub fn load_film(&mut self) {
+        self.film = Some(crate::film::Reel::new(&self.gpu, &self.lay.lit, self.targets.size));
+    }
+    /// The finished picture, in a buffer that can be read: half floats, RGBA.
+    #[cfg(feature = "film")]
+    pub fn develop(&mut self) -> Option<Buffer> {
+        let pipes = self.pipes.clone();
+        let (pipes, f, t) = (pipes.get()?, self.film.as_ref()?, &self.targets);
+        let mut enc = self.gpu.device.create_command_encoder(&Default::default());
+        f.mean(&self.gpu, &mut enc, &self.lit, &t.depth_only, &self.white, &t.resolved);
+        self.glow(pipes, &mut enc);
+        let out = f.develop(&self.gpu, &mut enc, &self.lit, &t.depth_only, &t.resolved, &t.bloom[0].0);
+        self.gpu.queue.submit([enc.finish()]);
+        Some(out)
+    }
+
     fn post(&self, pipes: &Pipes, enc: &mut CommandEncoder, out: &TextureView, bars: u32) {
+        self.glow(pipes, enc);
         let t = &self.targets;
-        let group = |src: &TextureView, bloom: &TextureView| {
-            self.gpu.group(&self.lay.post, &[
-                (0, BindingResource::TextureView(src)),
-                (1, BindingResource::Sampler(&self.smp)),
-                (2, BindingResource::TextureView(bloom)),
-                (3, BindingResource::TextureView(&t.depth_only)),
-            ])
-        };
+        let mut p = full_pass(enc, "final", out, LoadOp::Clear(Color::BLACK));
+        p.set_bind_group(0, &self.lite, &[]);
+        p.set_bind_group(1, &self.post_group(&t.resolved, &t.bloom[0].0), &[]);
+        p.set_pipeline(&pipes.last);
+        p.draw(0..3, 0..1);
+        if bars > 0 {
+            p.set_pipeline(&pipes.bar);
+            p.set_bind_group(2, &self.gpu.group(&self.lay.bar, &[(0, self.bar_buf.buf.as_entire_binding())]), &[]);
+            p.draw(0..6, 0..bars);
+        }
+    }
+
+    fn post_group(&self, src: &TextureView, bloom: &TextureView) -> BindGroup {
+        self.gpu.group(&self.lay.post, &[
+            (0, BindingResource::TextureView(src)),
+            (1, BindingResource::Sampler(&self.smp)),
+            (2, BindingResource::TextureView(bloom)),
+            (3, BindingResource::TextureView(&self.targets.depth_only)),
+        ])
+    }
+
+    /// Bright spots spill over, in ever wider circles.
+    fn glow(&self, pipes: &Pipes, enc: &mut CommandEncoder) {
+        let t = &self.targets;
         let mut run = |label, pipe: &RenderPipeline, bg: &BindGroup, out: &TextureView, load| {
             let mut p = full_pass(enc, label, out, load);
             p.set_pipeline(pipe);
@@ -1202,22 +1277,12 @@ impl Renderer {
             p.draw(0..3, 0..1);
         };
         let n = t.bloom.len();
-        run("bright", &pipes.bright, &group(&t.resolved, &self.white), &t.bloom[0].0, LoadOp::Clear(Color::BLACK));
+        run("bright", &pipes.bright, &self.post_group(&t.resolved, &self.white), &t.bloom[0].0, LoadOp::Clear(Color::BLACK));
         for i in 1..n {
-            run("down", &pipes.down, &group(&t.bloom[i - 1].0, &self.white), &t.bloom[i].0, LoadOp::Clear(Color::BLACK));
+            run("down", &pipes.down, &self.post_group(&t.bloom[i - 1].0, &self.white), &t.bloom[i].0, LoadOp::Clear(Color::BLACK));
         }
         for i in (0..n - 1).rev() {
-            run("up", &pipes.up, &group(&t.bloom[i + 1].0, &self.white), &t.bloom[i].0, LoadOp::Load);
-        }
-        let mut p = full_pass(enc, "final", out, LoadOp::Clear(Color::BLACK));
-        p.set_bind_group(0, &self.lite, &[]);
-        p.set_bind_group(1, &group(&t.resolved, &t.bloom[0].0), &[]);
-        p.set_pipeline(&pipes.last);
-        p.draw(0..3, 0..1);
-        if bars > 0 {
-            p.set_pipeline(&pipes.bar);
-            p.set_bind_group(2, &self.gpu.group(&self.lay.bar, &[(0, self.bar_buf.buf.as_entire_binding())]), &[]);
-            p.draw(0..6, 0..bars);
+            run("up", &pipes.up, &self.post_group(&t.bloom[i + 1].0, &self.white), &t.bloom[i].0, LoadOp::Load);
         }
     }
 
@@ -1253,18 +1318,31 @@ impl Renderer {
         }
     }
 
-    fn clutter_pass(&self, p: &mut RenderPass, chunks: &[usize], zoom_in: f32, mode: Litter, st: &mut Stats) {
-        let Some(c) = &self.clutter else { return };
+    #[allow(clippy::too_many_arguments)]
+    fn clutter_pass(&self, p: &mut RenderPass, v: &View, chunks: &[usize], zoom_in: f32, mode: Litter, st: &mut Stats) {
+        let (Some(c), Some(land)) = (&self.clutter, &self.land) else { return };
         let shadow = mode == Litter::Shadow;
         p.set_bind_group(0, if mode == Litter::Lit { &c.lit } else { &c.geo }, &[]);
-        let mut runs: Vec<(ModelId, u32, u32)> = chunks.iter().flat_map(|i| c.runs[*i].iter().copied()).collect();
+        // From above all litter is equally far; a film camera also looks along the ground.
+        let level = if zoom_in > 0.55 { 0 } else if zoom_in > 0.12 { 1 } else { 2 };
+        let cw = chunks_in(land.w as i32) as usize;
+        let away = |i: usize| {
+            let mid = glam::Vec2::new((i % cw) as f32 + 0.5, (i / cw) as f32 + 0.5) * CHUNK as f32;
+            (mid.distance(glam::Vec2::new(v.eye.x, v.eye.z)) - CHUNK as f32 * 0.6).max(0.0)
+        };
+        let mut runs: Vec<(ModelId, usize, u32, u32)> = vec![];
+        for i in chunks {
+            let far = if self.filming() { away(*i) } else { 0.0 };
+            let k = if !self.filming() { level } else if far < 12.0 { 0 } else if far < 30.0 { 1 } else { 2 };
+            runs.extend(c.runs[*i].iter().filter(|r| self.models[r.0 as usize].radius > far * 0.0016).map(|r| (r.0, k, r.1, r.2)));
+        }
         runs.sort_unstable();
         let mut last = ModelId::MAX;
-        for (id, first, count) in runs {
+        for (id, level, first, count) in runs {
             let m = &self.models[id as usize];
             // Crumbs are invisible from far up.
             let px = m.radius * (0.6 + zoom_in * 3.0);
-            if px < 0.05 || (shadow && m.radius < 0.10) {
+            if px < 0.05 || (shadow && m.radius < if self.filming() { 0.04 } else { 0.10 }) {
                 continue;
             }
             if last != id {
@@ -1273,7 +1351,7 @@ impl Renderer {
                 p.set_index_buffer(m.ibuf.slice(..), IndexFormat::Uint16);
                 last = id;
             }
-            let k = if zoom_in > 0.55 { 0 } else if zoom_in > 0.12 { 1 } else { 2 } + shadow as usize;
+            let k = level + shadow as usize;
             let l = m.lods[k.min(m.lods.len() - 1)];
             let n = ((count as f32 * self.quality.clutter).ceil() as u32).min(count);
             p.draw_indexed(l.first_index..l.first_index + l.indices, l.base_vertex, first..first + n);

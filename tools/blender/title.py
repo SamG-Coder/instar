@@ -10,6 +10,7 @@ import sys
 
 import bpy
 import numpy as np
+from mathutils import Matrix, Vector
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
@@ -22,9 +23,6 @@ from instar.registry import ASSETS                        # noqa: E402
 for f in sorted(os.listdir(os.path.join(HERE, 'assets'))):
     if f.endswith('.py') and not f.startswith('_'):
         importlib.import_module('assets.' + f[:-3])        # materials are shared between families
-
-args = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
-SAMPLES, WIDTH = int(args[0]) if args else 256, int(args[1]) if len(args) > 1 else 1600
 
 # Centre lines, one unit tall. (points, width along the way)
 FLARE = [(0, 1.5), (0.07, 1.12), (0.25, 0.92), (0.5, 0.86), (0.75, 0.92), (0.93, 1.12), (1, 1.5)]
@@ -202,85 +200,94 @@ def feeler(points, r0, r1, mat, beads=0):
     bpy.context.scene.collection.objects.link(ob)
 
 
-sc = scene.reset()
-sc.view_settings.view_transform = 'Standard'
-lib = scene.Mats()
-x, gold, back, at = 0.0, [], [], {}
-for ch, adv, strokes in LETTERS:
-    at[ch] = x
-    for pts, w in strokes:
-        gold.append(stroke(pts, w, x))
-        back.append(stroke(pts, w, x, grow=0.085, depth=0.17, z=0.105))
-    x += adv + 0.13
-right = x - 0.13
-AMBER, BARK = amber(), bark()
-solid('amber', gold, 0.011, 9, AMBER)
-solid('bark', back, 0.011, 3, BARK, rough=0.035)
+def word():
+    """The scene with letters, bark and ants: (scene, amber, width, where each letter starts)."""
+    sc = scene.reset()
+    sc.view_settings.view_transform = 'Standard'
+    lib = scene.Mats()
+    x, gold, back, at = 0.0, [], [], {}
+    for ch, adv, strokes in LETTERS:
+        at[ch] = x
+        for pts, w in strokes:
+            gold.append(stroke(pts, w, x))
+            back.append(stroke(pts, w, x, grow=0.085, depth=0.17, z=0.105))
+        x += adv + 0.13
+    right = x - 0.13
+    AMBER, BARK = amber(), bark()
+    solid('amber', gold, 0.011, 9, AMBER)
+    solid('bark', back, 0.011, 3, BARK, rough=0.035)
 
-chitin, nt, b, _ = nodes('chitin')
-b.inputs['Base Color'].default_value = (0.085, 0.022, 0.008, 1)
-b.inputs['Roughness'].default_value = 0.25
-b.inputs['Coat Weight'].default_value = 0.6
-ix = at['I'] + 0.12
-for s in (-1, 1):
-    feeler([(ix + 0.03 * s, 0.0, 1.03), (ix + 0.10 * s, -0.03, 1.17), (ix + 0.19 * s, -0.05, 1.235), (ix + 0.30 * s, -0.07, 1.20), (ix + 0.36 * s, -0.09, 1.10)], 0.021, 0.013, chitin)
+    chitin, nt, b, _ = nodes('chitin')
+    b.inputs['Base Color'].default_value = (0.085, 0.022, 0.008, 1)
+    b.inputs['Roughness'].default_value = 0.25
+    b.inputs['Coat Weight'].default_value = 0.6
+    ix = at['I'] + 0.12
+    for s in (-1, 1):
+        feeler([(ix + 0.03 * s, 0.0, 1.03), (ix + 0.10 * s, -0.03, 1.17), (ix + 0.19 * s, -0.05, 1.235), (ix + 0.30 * s, -0.07, 1.20), (ix + 0.36 * s, -0.09, 1.10)], 0.021, 0.013, chitin)
 
-# Foragers on the face of the letters: their up is towards the camera.
-ant = ASSETS['forager'][1]()
-walk = next(c for c in ant.clips if c[0] == 'walk')
-fr = rig.sample(ant, walk)
-ps = [p for p in ant.parts if p.variant == 0]
-co = np.concatenate([p.co for p in ps])
-size = np.ptp(co[:, 0])
-for i, (ch, px, py, turn, scale) in enumerate([('N', 0.71, 0.60, 82, 0.40), ('A', 0.45, 0.385, 176, 0.36), ('S', 0.33, 0.50, -32, 0.33)]):
-    ob = scene.make_object(f'ant{i}', ps, lib, posed=preview.poser(ant, fr[(i * 7 + 3) % len(fr)]))
-    k = scale / size
-    a = math.radians(turn)
-    # Columns: where the ant's x, y and z axes go.
-    fx, fz = np.array([math.cos(a), 0, math.sin(a)]), np.array([0, -1, 0])
-    fy = np.cross(fz, fx)
-    from mathutils import Matrix
-    m = Matrix([[fx[r] * k, fy[r] * k, fz[r] * k, (at[ch] + px, -0.098, py)[r]] for r in range(3)] + [[0, 0, 0, 1]])
-    ob.matrix_world = m
-lib.use('beauty')
-
-# Warm key from the upper left, cool fill, a strong light behind for the glow.
-w = sc.world
-w.use_nodes = True
-bg = w.node_tree.nodes.get('Background') or w.node_tree.nodes.new('ShaderNodeBackground')
-out = w.node_tree.nodes.get('World Output') or w.node_tree.nodes.new('ShaderNodeOutputWorld')
-w.node_tree.links.new(bg.outputs[0], out.inputs[0])
-bg.inputs[0].default_value, bg.inputs[1].default_value = (0.30, 0.34, 0.36, 1), 0.55
-from mathutils import Vector                              # noqa: E402
+    # Foragers on the face of the letters: their up is towards the camera.
+    ant = ASSETS['forager'][1]()
+    walk = next(c for c in ant.clips if c[0] == 'walk')
+    fr = rig.sample(ant, walk)
+    ps = [p for p in ant.parts if p.variant == 0]
+    co = np.concatenate([p.co for p in ps])
+    size = np.ptp(co[:, 0])
+    for i, (ch, px, py, turn, scale) in enumerate([('N', 0.71, 0.60, 82, 0.40), ('A', 0.45, 0.385, 176, 0.36), ('S', 0.33, 0.50, -32, 0.33)]):
+        ob = scene.make_object(f'ant{i}', ps, lib, posed=preview.poser(ant, fr[(i * 7 + 3) % len(fr)]))
+        k = scale / size
+        a = math.radians(turn)
+        # Columns: where the ant's x, y and z axes go.
+        fx, fz = np.array([math.cos(a), 0, math.sin(a)]), np.array([0, -1, 0])
+        fy = np.cross(fz, fx)
+        m = Matrix([[fx[r] * k, fy[r] * k, fz[r] * k, (at[ch] + px, -0.098, py)[r]] for r in range(3)] + [[0, 0, 0, 1]])
+        ob.matrix_world = m
+    lib.use('beauty')
+    return sc, AMBER, right, at
 
 
-def area(pos, look, size, power, color):
+def ambience(sc, strength=0.55):
+    w = sc.world
+    w.use_nodes = True
+    bg = w.node_tree.nodes.get('Background') or w.node_tree.nodes.new('ShaderNodeBackground')
+    out = w.node_tree.nodes.get('World Output') or w.node_tree.nodes.new('ShaderNodeOutputWorld')
+    w.node_tree.links.new(bg.outputs[0], out.inputs[0])
+    bg.inputs[0].default_value, bg.inputs[1].default_value = (0.30, 0.34, 0.36, 1), strength
+
+
+def area(sc, pos, look, size, power, color):
     li = bpy.data.lights.new('area', 'AREA')
     li.shape, li.size, li.size_y, li.energy, li.color = 'RECTANGLE', size[0], size[1], power, color
     ob = bpy.data.objects.new('area', li)
     ob.location = pos
     ob.rotation_euler = (Vector(look) - Vector(pos)).to_track_quat('-Z', 'Y').to_euler()
     sc.collection.objects.link(ob)
+    return ob
 
 
-mid = right / 2
-area((mid - 2.2, -2.6, 3.0), (mid, 0, 0.5), (2.4, 0.5), 120, (1.0, 0.88, 0.70))
-area((mid + 3.2, -2.4, 1.2), (mid, 0, 0.4), (0.7, 1.8), 30, (0.62, 0.78, 1.0))
-area((mid, 1.5, 2.2), (mid, 0, 0.7), (6.0, 0.5), 130, (1.0, 0.66, 0.30))
+def main():
+    args = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
+    samples, width = int(args[0]) if args else 256, int(args[1]) if len(args) > 1 else 1600
+    sc, _, right, _ = word()
+    mid = right / 2
+    # Warm key from the upper left, cool fill, a strong light behind for the glow.
+    ambience(sc)
+    area(sc, (mid - 2.2, -2.6, 3.0), (mid, 0, 0.5), (2.4, 0.5), 120, (1.0, 0.88, 0.70))
+    area(sc, (mid + 3.2, -2.4, 1.2), (mid, 0, 0.4), (0.7, 1.8), 30, (0.62, 0.78, 1.0))
+    area(sc, (mid, 1.5, 2.2), (mid, 0, 0.7), (6.0, 0.5), 130, (1.0, 0.66, 0.30))
+    sc.render.film_transparent = True
+    cam = bpy.data.objects.new('cam', bpy.data.cameras.new('cam'))
+    sc.collection.objects.link(cam)
+    sc.camera = cam
+    span, top, bottom = right + 0.62, 1.34, -0.17
+    high = int(width * (top - bottom) / span)
+    dist = 9.0
+    im = preview.shoot(sc, (mid, -dist, 1.35), (mid, 0, (top + bottom) / 2), width, high, fov=math.degrees(2 * math.atan(span / 2 / dist)), samples=samples)
+    os.makedirs(f'{ROOT}/build/raw', exist_ok=True)
+    preview.save_rgba(im, f'{ROOT}/build/raw/title.npy')
+    print('title', width, high)
 
-sc.render.film_transparent = True
-cam = bpy.data.objects.new('cam', bpy.data.cameras.new('cam'))
-sc.collection.objects.link(cam)
-sc.camera = cam
-span, top, bottom = right + 0.62, 1.34, -0.17
-H = int(WIDTH * (top - bottom) / span)
-dist = 9.0
-cam.data.type = 'PERSP'
-cam.data.angle = 2 * math.atan(span / 2 / dist)
-eye = (mid, -dist, 1.35)
-im = preview.shoot(sc, eye, (mid, 0, (top + bottom) / 2), WIDTH, H, fov=math.degrees(cam.data.angle), samples=SAMPLES)
-os.makedirs(f'{ROOT}/build/raw', exist_ok=True)
-preview.save_rgba(im, f'{ROOT}/build/raw/title.npy')
-print('title', WIDTH, H)
-sys.stdout.flush()
-os._exit(0)
+
+if __name__ == '__main__':
+    main()
+    sys.stdout.flush()
+    os._exit(0)

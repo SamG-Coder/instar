@@ -5,6 +5,8 @@ pub mod app;
 pub mod camera;
 pub mod cast;
 pub mod codex;
+#[cfg(feature = "film")]
+pub mod film;
 pub mod gpu;
 pub mod heights;
 pub mod minimap;

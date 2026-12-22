@@ -85,6 +85,10 @@ and bigger heads than nature read better.
 | death | not looped; the last frame is the corpse, lying on the ground |
 | others | named in the unit table below |
 
+Any clip but the last may break off for another, and poses are blended the short way round. So
+no part may turn by more than half a circle on its way out of the resting pose, the body's own
+turn included, or it comes back straight through the animal (`cargo test -p instar-client` checks).
+
 Buildings may have an `idle` loop (keep it to a few bones), gates have `open`
 (not looped, 0 = shut, 1 = open).
 
@@ -115,6 +119,32 @@ The rim of the great stump is four pieces of bark, `landmark_5` to `landmark_8` 
 LODs are made automatically (hair drops out at LOD 1, everything else is
 decimated); mark small parts `lod=0` or `lod=1` to drop them sooner.
 Under 65k vertices in LOD 0. Hair is one triangle per strand; 200 to 700 strands.
+
+## Trailer
+
+The trailer is made like everything else here, by scripts. `tools/trailer` holds a small film
+studio: the game's own engine with a cinema camera in front of it, a stage where every insect
+can be told what to do, and an editing table.
+
+| Step | Command | Result in `build/film` |
+|------|---------|--------|
+| the game with a film camera | `sh tools/trailer/build.sh` | `pkg/` |
+| look at a shot | `node tools/trailer/film.mjs --strip 6 clash` | `strip_clash.jpg` |
+| film shots | `node tools/trailer/film.mjs clash titan …` | `takes/<name>.mkv`, and what is heard when in `<name>.json` |
+| matches for the played part | `node tools/trailer/film.mjs --keep colony front eight` | `sets/<name>.world` |
+| film the ordinary game | `node tools/trailer/play.mjs` | `takes/play_<name>.mkv` |
+| the word in amber | `blender -b --factory-startup -noaudio --python tools/trailer/logo.py -- 96 1920 0-184,188-380/4` | `logo/0000.png` … |
+| cut, titles, windows | `python tools/trailer/edit.py` | `picture.mkv`, `cut.json` |
+| score, sounds, mix | `sh tools/audio/run.sh --trailer` | `sound.wav` |
+| picture and sound | `python tools/trailer/edit.py --mux` | `instar-trailer.mp4` |
+| its pictures for page and links | `python tools/trailer/edit.py --art` | `docs/trailer.jpg`, `web/assets/ui/card.jpg` |
+
+`studio/shots.js` describes each shot: who stands where, who does what when, where the sun is
+and how the camera moves. A picture is 32 to 160 looks through different points of the lens at
+different moments of the shutter, laid on top of each other: that is where the blur of depth and
+motion, the soft shadows and the light in the haze come from. The film camera lives behind the
+cargo feature `film`; the game itself is built without it. All this takes a WebGPU browser
+(`BROWSER`), ffmpeg, Blender and about an hour of a fast graphics card.
 
 ## .imdl
 

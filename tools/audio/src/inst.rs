@@ -54,18 +54,18 @@ pub fn even(ev: &mut [Ev], play: impl Fn(&[Ev], usize, &Rng) -> Stereo) {
 /// The box behind the strings: a direct path and a crowd of decaying modes,
 /// fixed at the bottom, statistical above. Left and right hear the same low
 /// modes and different high ones.
-struct Body {
-    low: &'static [M],
+pub struct Body {
+    pub low: &'static [M],
     /// Range and number of the statistical modes.
-    from: f64,
-    to: f64,
-    n: usize,
+    pub from: f64,
+    pub to: f64,
+    pub n: usize,
     /// Decay of the lowest and highest of them.
-    t60: (f64, f64),
+    pub t60: (f64, f64),
     /// dB per octave above the knee.
-    knee: f64,
-    tilt: f64,
-    direct: f64,
+    pub knee: f64,
+    pub tilt: f64,
+    pub direct: f64,
 }
 impl Body {
     fn ir(&self, name: &str, size: f64) -> [Buf; 2] {
@@ -91,7 +91,7 @@ impl Body {
         }
         out
     }
-    fn apply(&self, name: &str, size: f64, x: &Stereo) -> Stereo {
+    pub fn apply(&self, name: &str, size: f64, x: &Stereo) -> Stereo {
         let ir = self.ir(name, size);
         Stereo { l: convolve(&x.l, &ir[0]), r: convolve(&x.r, &ir[1]) }
     }
@@ -444,27 +444,27 @@ pub fn bars(kind: Bars, ev: &[Ev], len: usize, g: &Rng) -> Stereo {
 
 /// What the player does to a phrase: pitch in Hz, loudness 0..1, and a
 /// roughness that is high wherever a note is attacked.
-struct Hand {
-    g: Buf,
-    f: Buf,
-    a: Buf,
-    rough: Buf,
-    start: usize,
+pub struct Hand {
+    pub g: Buf,
+    pub f: Buf,
+    pub a: Buf,
+    pub rough: Buf,
+    pub start: usize,
 }
-struct Manner {
+pub struct Manner {
     /// Rise and fall of a phrase in seconds.
-    attack: f64,
-    release: f64,
+    pub attack: f64,
+    pub release: f64,
     /// How deep the line dips between separate notes.
-    gap: f64,
-    vib_rate: f64,
-    vib_cents: f64,
+    pub gap: f64,
+    pub vib_rate: f64,
+    pub vib_cents: f64,
     /// Loudness change with the vibrato.
-    vib_amp: f64,
+    pub vib_amp: f64,
     /// Cents below the note at which an attack begins.
-    scoop: f64,
+    pub scoop: f64,
 }
-fn hands(ev: &[Ev], m: &Manner, late: f64, g: &Rng) -> Vec<Hand> {
+pub fn hands(ev: &[Ev], m: &Manner, late: f64, g: &Rng) -> Vec<Hand> {
     let mut out = vec![];
     let mut i = 0;
     while i < ev.len() {

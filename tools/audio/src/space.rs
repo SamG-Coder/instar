@@ -75,6 +75,13 @@ impl Space {
         add(&mut out.r, 0, &wet[3], 1.0);
         out
     }
+    /// The same without help from other threads, for callers who are many themselves.
+    pub fn alone(&self, x: &Stereo) -> Stereo {
+        let mut out = Stereo { l: convolve(&x.l, &self.0[0]), r: convolve(&x.l, &self.0[2]) };
+        add(&mut out.l, 0, &convolve(&x.r, &self.0[1]), 1.0);
+        add(&mut out.r, 0, &convolve(&x.r, &self.0[3]), 1.0);
+        out
+    }
     /// One source, one ear: for effects.
     pub fn mono(&self, x: &[f32]) -> Buf {
         convolve(x, &self.0[0])

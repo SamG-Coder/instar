@@ -40,7 +40,7 @@ fn vs_rain(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> 
     let w = 0.012 + near * 0.00042;
     let world = p + r * q.x * w + fall * q.y * (0.30 + 0.25 * g.x);
     // Drops right in front of the lens would only be smears.
-    let fade = smoothstep(0.25, 0.6, near / frame.focus.x);
+    let fade = smoothstep(CLEAR.x, CLEAR.y, near / frame.focus.x);
     return ROut(frame.view_proj * vec4f(world, 1.0), q, vec4f(fade * (0.35 + 0.4 * h.y), 0.0, h), world);
 }
 @fragment
@@ -65,7 +65,8 @@ fn vs_splash(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -
     let right = normalize(cross(frame.fwd.xyz, vec3f(0.0, 1.0, 0.0)));
     let size = 0.26 + 0.14 * h.x;
     let world = vec3f(xz.x, y, xz.y) + right * q.x * size + vec3f(0.0, (q.y * 0.5 + 0.5) * size * 1.3, 0.0);
-    var o = ROut(frame.view_proj * vec4f(world, 1.0), q, vec4f(1.0, age, h), world);
+    let fade = smoothstep(CLEAR.z, CLEAR.w, distance(world, frame.eye.xyz) / frame.focus.x);
+    var o = ROut(frame.view_proj * vec4f(world, 1.0), q, vec4f(fade, age, h), world);
     if (age > 1.0) { o.clip = vec4f(0.0, 0.0, -2.0, 1.0); }
     return o;
 }
@@ -83,7 +84,7 @@ fn fs_splash(o: ROut) -> @location(0) vec4f {
     }
     // Low mist around the foot.
     a += 0.30 * smoothstep(0.5 * age + 0.15, 0.0, length(p * vec2f(1.0, 2.6)));
-    a = saturate(a) * (1.0 - age * age) * bitcast<f32>(frame.counts.w) * 0.55;
+    a = saturate(a) * (1.0 - age * age) * o.k.x * bitcast<f32>(frame.counts.w) * 0.55;
     if (a < 0.004) { discard; }
     let c = irradiance(vec3f(0.0, 1.0, 0.0)) * 0.50 + frame.sun_color.rgb * 0.12;
     return vec4f(veil(c, o.world) * a, a * 0.7);

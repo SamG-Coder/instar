@@ -9,14 +9,25 @@
 //!     sh tools/audio/run.sh --wav mus_war   also leave the uncompressed piece in build/audio/
 //!     sh tools/audio/run.sh --bench         measure the instruments themselves: tuning, decay, level
 //!
+//! The launch trailer goes its own way: it leaves the game's sounds alone and writes
+//! build/film/sound.wav and its stems from build/film/cut.json (see film.rs).
+//!     sh tools/audio/run.sh --trailer             play the score, mix the film, measure the result
+//!     sh tools/audio/run.sh --trailer --mix       only mix again, with the score as last played
+//!     sh tools/audio/run.sh --trailer war fury    play these sections of the score again, then mix
+//!     sh tools/audio/run.sh --trailer a/cut.json  another cut list; results go beside it
+//!     --stems and --proof work here too
+//!
 //! Keys and flags combine. A full run takes a few minutes on all cores.
 //! The same without a shell: `cargo run --release` inside tools/audio.
 //! Needs cargo and an ffmpeg with libopus; there are no crates, samples or
 //! downloads. Output goes to web/assets/audio/ (Ogg Opus and manifest.json).
 
 mod amb;
+mod bang;
 mod bench;
 mod dsp;
+mod epic;
+mod film;
 mod inst;
 mod kit;
 mod music;
@@ -26,6 +37,7 @@ mod score;
 mod sfx;
 mod space;
 mod stings;
+mod trailer;
 
 use dsp::*;
 use out::{say, Stats};
@@ -201,11 +213,25 @@ fn main() {
     let flag = |f: &str| args.iter().any(|a| a == f);
     let keys: Vec<&String> = args.iter().filter(|a| !a.starts_with("--")).collect();
     let want = |k: &str| keys.is_empty() || keys.iter().any(|w| w.as_str() == k);
+    if flag("--trailer") {
+        if flag("--proof") {
+            return trailer::proof(&want);
+        }
+        film::step_back();
+        // A cut list may be named; everything else is a section of the score.
+        let (lists, names): (Vec<&String>, Vec<&String>) = keys.iter().partition(|k| k.ends_with(".json"));
+        if let Some(n) = names.iter().find(|n| !trailer::PLAN.iter().any(|s| s.name == n.as_str())) {
+            return say(&format!("no section \"{n}\"; there are {}", trailer::PLAN.iter().map(|s| s.name).collect::<Vec<_>>().join(", ")));
+        }
+        let again = |k: &str| !flag("--mix") && names.is_empty() || names.iter().any(|n| n.as_str() == k);
+        trailer::perform_all(&again, flag("--stems"));
+        return film::mix(&out::root().join(lists.first().map_or("build/film/cut.json", |l| l.as_str())));
+    }
     std::fs::create_dir_all(out::assets()).unwrap();
     std::fs::create_dir_all(out::work()).unwrap();
 
     if flag("--bench") {
-        return bench::run();
+        return bench::run(&want);
     }
     if !flag("--check") {
         let groups: Vec<&Group> = GROUPS.iter().filter(|g| want(g.key)).collect();

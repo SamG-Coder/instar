@@ -681,8 +681,11 @@ impl Stereo {
         add(&mut self.r, at + dr, x, g * a.sin() * 1.4142);
     }
     pub fn mix(&mut self, o: &Stereo, g: f64) {
-        add(&mut self.l, 0, &o.l, g);
-        add(&mut self.r, 0, &o.r, g);
+        self.mix_at(o, 0, g);
+    }
+    pub fn mix_at(&mut self, o: &Stereo, at: usize, g: f64) {
+        add(&mut self.l, at, &o.l, g);
+        add(&mut self.r, at, &o.r, g);
     }
     pub fn scale(&mut self, g: f64) {
         scale(&mut self.l, g);
