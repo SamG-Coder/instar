@@ -5,7 +5,8 @@
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 A real-time strategy game about insect kingdoms on a forest floor, in the tradition of the
-great age-advancing RTS games. You start with one mound and a few Foragers, gather, build,
+great age-advancing RTS games. You start with one mound, a few Foragers and your people's
+champion, gather, build,
 moult through four ages and bring an army to your neighbour's door. It runs in the browser:
 Rust compiled to WebAssembly, drawn with WebGPU, played browser to browser over WebRTC.
 

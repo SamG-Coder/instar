@@ -66,9 +66,9 @@ fn room(w: &World, p: u8, k: BuildingKind) -> (i16, i16) {
     }
     panic!("no room for {k:?}");
 }
-/// Wildlife would make these tests a lottery.
+/// Wildlife would make these tests a lottery, and the champions at the start join every fight nearby.
 fn hush(w: &mut World) {
-    let wild: Vec<Eid> = w.units.iter().filter(|u| u.owner == GAIA).map(|u| u.id).collect();
+    let wild: Vec<Eid> = w.units.iter().filter(|u| u.owner == GAIA || u.kind.is(class::UNIQUE)).map(|u| u.id).collect();
     for id in wild {
         w.units.remove(id);
     }
@@ -424,4 +424,17 @@ fn trails_form_where_foragers_walk() {
     w.step(&[(0, Command::Smart { units, target: node, queue: false })]);
     run(&mut w, 240);
     assert!(w.map.trail.iter().filter(|t| **t > 20).count() >= 4);
+}
+
+#[test]
+fn every_colony_starts_with_its_champion() {
+    for f in FACTIONS {
+        for age in 0..4 {
+            let mut cfg = world(age).cfg.clone();
+            cfg.players[0].faction = f;
+            let w = World::new(cfg);
+            let own: Vec<UnitKind> = w.owned(0).map(|u| u.kind).filter(|k| k.is(class::UNIQUE)).collect();
+            assert_eq!(own, [f.def().unique]);
+        }
+    }
 }

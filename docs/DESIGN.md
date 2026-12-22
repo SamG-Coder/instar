@@ -33,6 +33,8 @@ do not "advance an age", they **moult**.
 | Vespine Court    | wasps   | speed, raiding, ranged tempo           | Hornet Reaver (flies)  | Venom Cant      |
 | Mantid Synod     | mantids | vision, ambush, precision              | Orchid Mantis (hides)  | Patient Blade   |
 
+Every colony starts with one of its champions; more come from the Spire in the third instar.
+
 Their exact perks are in `FACTION_DEFS` (`crates/sim/src/defs.rs`), from where the lobby and the
 field guide show them. Balance is measured, not felt: `headless survey` plays every pairing in
 both seats.

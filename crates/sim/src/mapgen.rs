@@ -366,6 +366,13 @@ fn found_kingdom(w: &mut World, g: &Gen, p: usize, _rng: &mut Rng) {
         V2::new(Fx::milli(sx * 1000 + 3300), Fx::milli(sy * 1000 + 500)),
         0,
     );
+    // Each people brings its champion, so that no two colonies look alike from the start.
+    w.spawn_unit(
+        w.players[p].faction.def().unique,
+        owner,
+        V2::new(Fx::milli(sx * 1000 + 3300), Fx::milli(sy * 1000 + 2200)),
+        0,
+    );
     // Starting instars later than the first come with something to defend.
     for i in 0..w.players[p].age as i32 * 2 {
         let at = V2::new(Fx::milli(sx * 1000 - 3300), Fx::milli(sy * 1000 - 1500 + i * 700));

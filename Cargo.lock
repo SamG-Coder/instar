@@ -347,7 +347,7 @@ dependencies = [
 
 [[package]]
 name = "instar-client"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "bytemuck",
  "console_error_panic_hook",
@@ -368,7 +368,7 @@ dependencies = [
 
 [[package]]
 name = "instar-headless"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "instar-net",
  "instar-sim",
@@ -376,7 +376,7 @@ dependencies = [
 
 [[package]]
 name = "instar-net"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "instar-sim",
  "postcard",
@@ -385,7 +385,7 @@ dependencies = [
 
 [[package]]
 name = "instar-server"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "rcgen",
  "rustls",
@@ -394,7 +394,7 @@ dependencies = [
 
 [[package]]
 name = "instar-sim"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "postcard",
  "serde",
