@@ -808,6 +808,13 @@ impl Ui {
             h.cam.look(self.center_of(&h.s.w, id));
         }
     }
+    /// The button beside the little map always goes there as well.
+    pub fn go_home(&mut self, h: &mut Hands) {
+        self.home(h);
+        if let Some(id) = self.sel.first() {
+            h.cam.look(self.center_of(&h.s.w, *id));
+        }
+    }
 
     // ------------------------------------------------------------ actions
 
@@ -1141,8 +1148,9 @@ impl Ui {
             return json!({"watch": true, "time": w.tick / TICKS_PER_SEC});
         };
         let mut crew = [0; 4];
-        let (mut idle, mut army, mut total) = (0, 0, 0);
+        let (mut idle, mut army, mut total, mut biters) = (0, 0, 0, 0);
         for u in w.owned(s.me) {
+            biters += (u.kind == UnitKind::Biter) as i32;
             if u.kind == UnitKind::Forager {
                 total += 1;
                 if let Some(Order::Gather { src, .. }) = u.orders.front() {
@@ -1160,10 +1168,10 @@ impl Ui {
             Make::Tech(t) if t.is_moult() => Some(q.done as f32 / q.total.max(1) as f32),
             _ => None,
         });
-        let mut have = [0; BUILDING_KINDS];
-        w.owned_blds(s.me).filter(|b| b.built).for_each(|b| have[b.kind as usize] += 1);
+        let (mut have, mut begun) = ([0; BUILDING_KINDS], [0; BUILDING_KINDS]);
+        w.owned_blds(s.me).for_each(|b| if b.built { have[b.kind as usize] += 1 } else { begun[b.kind as usize] += 1 });
         json!({
-            "have": have, "res": p.res, "crew": crew, "pop": p.pop, "room": p.pop_room.min(w.cfg.pop_cap as i32), "cap": w.cfg.pop_cap,
+            "have": have, "begun": begun, "biters": biters, "res": p.res, "crew": crew, "pop": p.pop, "room": p.pop_room.min(w.cfg.pop_cap as i32), "cap": w.cfg.pop_cap,
             "age": p.age, "ageName": AGES[p.age as usize], "moult": moult.map(|m| (m * 100.0) as i32), "idle": idle, "army": army, "foragers": total,
             "time": w.tick / TICKS_PER_SEC, "bell": p.bell, "ready": w.moult_count(s.me).min(2),
         })

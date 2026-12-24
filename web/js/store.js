@@ -7,7 +7,7 @@ const LAST = ['foot', 'wick', 'mandible', 'wing', 'horn', 'shell', 'whisker', 'j
 
 const defaults = {
   name: '', quality: -1, textures: 0, mood: 0, spiders: true, bars: false, scale: 1,
-  edge: true, pace: 1, sound: 0.8, music: 0.5, nature: 0.7, stun: true, ice: '', meet: '', first: true, chat: 'all',
+  edge: true, pace: 1, sound: 0.8, music: 0.5, nature: 0.7, stun: true, ice: '', meet: '', first: true, chat: 'all', pointer: 'amber', pointersize: 1,
 };
 
 let data;

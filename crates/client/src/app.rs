@@ -14,6 +14,7 @@ use crate::title::{Drift, Sight};
 use crate::ui::{scores, Hands, Ui};
 use glam::{Vec2, Vec3};
 use instar_net::{LobbyEdit, Net, NetEvent, Phase, SeatKind, SeatWish, Via};
+use instar_sim::ai::AiState;
 use instar_sim::command::Command;
 use instar_sim::defs::*;
 use instar_sim::fx::{Fx, V2};
@@ -680,7 +681,7 @@ impl Game {
         self.hands(|ui, h| match id {
             "idle" => ui.next_idle(h, mods & 1 != 0),
             "army" => ui.next_army(h, mods),
-            "home" => ui.home(h),
+            "home" => ui.go_home(h),
             "ping" => ui.mode = crate::ui::Mode::Ping,
             _ => ui.act(h, id, mods),
         });
@@ -890,6 +891,8 @@ impl Game {
         self.net = None;
         self.s = Session::new(w, head[0], false);
         self.settle();
+        // Saved during the first steps, which do not go on.
+        self.rouse();
         self.events.push(json!({"t": "start", "online": false, "loaded": true}));
         Ok(())
     }
@@ -947,6 +950,42 @@ impl Game {
     /// A small match against a sleepy rival, for the first steps.
     pub fn tutorial(&mut self) {
         self.quick(0, 11, 0, 2, 0);
+        // It dozes until the lessons are over.
+        self.s.w.ai.iter_mut().for_each(|a| *a = None);
+    }
+    /// Wake every computer player that dozes.
+    pub fn rouse(&mut self) {
+        if self.s.online || self.menu.is_some() {
+            return;
+        }
+        let w = &mut self.s.w;
+        for (i, p) in w.players.iter().enumerate() {
+            if let (Control::Ai(d), None) = (p.control, &w.ai[i]) {
+                w.ai[i] = Some(AiState::new(d, w.cfg.seed, i as u8));
+            }
+        }
+    }
+    /// Show something the first steps talk about, the nearest one to our home.
+    pub fn show_spot(&mut self, what: &str) {
+        let w = &self.s.w;
+        let Some(p) = w.players.get(self.s.me as usize) else { return };
+        let start = V2::new(Fx::int(p.start.0 as i32), Fx::int(p.start.1 as i32));
+        let nest = |owner: u8, k: BuildingKind| w.owned_blds(owner).find(|b| b.kind == k).map(|b| b.center());
+        let home = nest(self.s.me, BuildingKind::GreatMound).unwrap_or(start);
+        let node = |k: NodeKind| {
+            w.nodes.iter().filter(|n| n.kind == k && n.amount > 0 && w.map.explored(n.x as i32, n.y as i32, 1 << self.s.me)).map(|n| n.center()).min_by_key(|c| c.dist(home))
+        };
+        let at = match what {
+            "blossom" => node(NodeKind::Blossom),
+            "grass" => node(NodeKind::Stalk),
+            "pit" => nest(self.s.me, BuildingKind::MandiblePit),
+            "rival" => w.players.iter().find(|q| q.team != p.team && q.alive).and_then(|q| w.owned_blds(q.id).next()).map(|b| b.center()),
+            _ => Some(home),
+        };
+        let at = v2(at.unwrap_or(home));
+        self.cam.look(at);
+        self.scene.mark(at, [1.0, 0.9, 0.3]);
+        self.events.push(json!({"t": "spot", "x": at.x, "y": at.y}));
     }
     /// Straight into a skirmish against the computer.
     pub fn quick(&mut self, map: usize, seed: u32, level: usize, players: usize, age: u8) {

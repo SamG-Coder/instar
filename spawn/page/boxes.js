@@ -200,6 +200,11 @@ export function under(x, y, el = document.documentElement) {
   else { const l = el.children.map((c, i) => [c, c.looks?.z ?? 0, i]).sort((a, b) => b[1] - a[1] || b[2] - a[2]); for (const [c] of l) { const hit = under(x, y, c); if (hit) return hit; } }
   return is && k.pe !== "none" && k.seen && el !== document.documentElement ? el : null;
 }
+/** How the pointer looks over an element: its own word for it, or that of whoever holds it. */
+export function pointerOver(el) {
+  for (; el instanceof Element_; el = el.parentNode) { const v = el.looks?.r?.[""].get("cursor"), f = v && fill(v, el.looks.vars); if (f && f !== "inherit") return f; }
+  return "default";
+}
 export function computed(el) {
   if (news.all) looks(); const get = (k) => { if (k === "font-size" && el === document.documentElement) return `${root.rem}px`; const m = rules(el)[""], vars = el.looks?.vars ?? varsOf(m, {}); let v = m.get(k); if (v === undefined && /^padding-/.test(k) && m.has("padding")) { const p = spaced(fill(m.get("padding"), vars) ?? "0"), i = ["top", "right", "bottom", "left"].indexOf(k.slice(8)); v = p[i] ?? p[i - 2] ?? p[0]; } if (v === undefined && k === "overflow-y") v = m.get("overflow"); v = v === undefined ? "" : fill(v, vars) ?? ""; return /^(padding|margin|width|height|left|right|top|bottom)/.test(k) && v ? `${pixels(v)}px` : v; };
   return new Proxy({}, { get: (_, k) => (k === "getPropertyValue" ? (n) => (n.startsWith("--") ? el.looks?.vars[n] ?? "" : get(n)) : get(String(k).replace(/[A-Z]/g, (c) => "-" + c.toLowerCase()))) });

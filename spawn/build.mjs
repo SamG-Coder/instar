@@ -37,7 +37,7 @@ const GLOBALS = ['document', 'window', 'localStorage', 'sessionStorage', 'naviga
 /** The few places where Spawn wants something else than a browser. Each has to be there exactly once. */
 const between = (s, from, to, by, where) => { const i = s.indexOf(from), j = s.indexOf(to, i); if (i < 0 || j < 0 || s.indexOf(from, i + 1) >= 0) throw new Error(`${where}: not there exactly once: ${from}`); return s.slice(0, i) + by + s.slice(j); };
 const OTHER = {
-  'main.js': [["import init, { Game } from '../pkg/instar.js';", 'import { Game } from "../instar.js";\nimport { sheet } from "./css.js";'], ['  await init();\n', ''], ["document.head.append(el('style', {}, pointers()));", 'sheet(pointers());'],
+  'main.js': [["import init, { Game } from '../pkg/instar.js';", 'import { Game } from "../instar.js";'], ['  await init();\n', ''],
     ["new Worker(new URL('ticker.js', import.meta.url))", 'new Worker("page/ticker.js", { type: "module" })'],
     ['  const attend = () => {\n', "  wire.chats = (m) => {\n    if (!st.online && !(menu.name === 'table' && menu.online)) return;\n    const seat = JSON.parse(game.table())?.seats.find((s) => s.name === m.name);\n    happen.chat({ color: seat?.color ?? 0, team: false, ...m });\n    audio.play('chat', 0.6);\n  };\n  wire.fixed = () => { if (st.game && st.online) hud.note({ text: 'Your match had drifted apart from the host\\'s and was put right.', kind: 'warn' }); };\n  const attend = () => {\n"]],
   // Whoever plays has the name Spawn knows them by.

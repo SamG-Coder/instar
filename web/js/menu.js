@@ -2,7 +2,7 @@
 // the closing account.
 
 import { $, el, clock, pick, roman } from './util.js';
-import { glyph, pic, emblem } from './icons.js';
+import { glyph, pic, emblem, POINTERS } from './icons.js';
 import { settings, saves, lastMatch, secret } from './store.js';
 import { lonely, roomless } from './net.js';
 import { lines } from './chart.js';
@@ -313,6 +313,8 @@ export class Menu {
         row('Textures', choice('textures', [[0, 'Full'], [512, 'Half'], [256, 'Small']]), 'Takes effect after reloading'),
         row('Light', choice('mood', this.codex.moods.map((m, i) => [i, m]))),
         row('Interface size', slide('scale', 1.4, 0.7)),
+        row('Cursor', choice('pointer', Object.entries(POINTERS).map(([k, [name]]) => [k, name]))),
+        row('Cursor size', choice('pointersize', [[0.75, 'Small'], [1, 'Normal'], [1.5, 'Large'], [2, 'Huge']]), 'Not for your computer\u2019s own cursor'),
         row('Health bars on everyone', tick('bars')),
         row('Real spiders', tick('spiders'), 'Off: friendly pebbles with eyes instead'), full),
       el('div.card', {}, el('h2', {}, 'Sound'), row('Effects', slide('sound')), row('Music', slide('music')), row('Nature', slide('nature')),

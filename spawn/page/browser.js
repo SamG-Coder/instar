@@ -1,7 +1,7 @@
 // The rest of what the game's files expect from a browser: sizes, frames, storage, input.
 import * as dom from "./dom.js";
 import { glass, holds, hovered, active } from "./css.js";
-import { show, under, computed, told, keyboard } from "./boxes.js";
+import { show, under, computed, pointerOver, told, keyboard } from "./boxes.js";
 import { bytes, sizes } from "./files.js";
 export const { document, window, make, console, performance } = dom;
 const { Event_ } = dom;
@@ -38,7 +38,7 @@ export function turn() { const l = calls; calls = new Map(); const now = perform
 // ------------------------------------------------------------ Mouse and fingers
 const chain = (el) => { const l = []; for (let n = el; n instanceof dom.Element_; n = n.parentNode) l.push(n); return l; };
 const same = (set, l) => { if (set.size === l.length && l.every((e) => set.has(e))) return; set.clear(); for (const e of l) set.add(e); dom.news.all = true; };
-const pressedOn = new Map(); let mx = 0, my = 0, held = 0, slides = null;
+const pressedOn = new Map(); let mx = 0, my = 0, held = 0, slides = null, looks = null;
 const slide = (el, x) => { const r = el.getBoundingClientRect(), lo = +el.min, hi = +el.max, st = +el.step || 1, k = Math.max(0, Math.min(1, (x - r.left) / (r.width || 1))), v = +(lo + Math.round((k * (hi - lo)) / st) * st).toFixed(4); if (String(v) !== el.value) { el.value = v; el.dispatchEvent(new Event_("input")); } };
 function fires(type, el, o) { if (type === "click") { const e = new Event_(type, { isTrusted: true, ...o }); el.pressed ? el.pressed(e) : el.dispatchEvent(e); return true; } return el.dispatchEvent(new Event_(type, { isTrusted: true, ...o })); }
 /** Whoever has caught a pointer hears of it until it is let go. */
@@ -88,6 +88,7 @@ export function point(p, all, dx, dy) {
   const was = [...hovered][0]; if (was !== el) { const now = new Set(chain(el)); for (const n of [...hovered]) if (!now.has(n)) n.dispatchEvent(new Event_("pointerleave", { ...o, bubbles: false })); } same(hovered, chain(el));
   if (went) { if (was !== el) fires("pointerover", el, { ...o, relatedTarget: was ?? null }); fires("pointermove", caught(el, o), o); fires("mousemove", el, o); if (slides) slide(slides, x); }
   mice(p.buttons, el, o); wheel(p.wheel, el, o);
+  const c = pointerOver(el); if (c !== looks) canvas.style.cursor = looks = c;
 }
 function mice(buttons, el, o) { for (const [bit, button] of [[1, 0], [2, 2], [4, 1], [8, 3], [16, 4]]) { const is = buttons & bit, was = held & bit; if (is && !was) lands(el, { ...o, button }); else if (!is && was) lifts(el, { ...o, button }); } held = buttons; }
 function wheel(w, el, o) { if (w) fires("wheel", el, { ...o, deltaY: w }); }

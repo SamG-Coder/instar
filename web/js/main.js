@@ -43,7 +43,6 @@ async function boot() {
   const { ready, all } = loadAll(game, query.has('bare') ? [] : Game.wanted(), { maxTexture: settings.get('textures'), progress: (d, t) => progress(0.1 + 0.9 * d / t) });
   const codex = JSON.parse(Game.codex());
   setStudies(codex.techs);
-  document.head.append(el('style', {}, pointers()));
 
   // ---------------------------------------------------------- pieces
 
@@ -74,7 +73,7 @@ async function boot() {
   const hud = new Hud($('#hud'), game, codex, hooks);
   hud.me = me;
   const menu = new Menu($('#menu'), game, codex, wire, hooks);
-  const steps = new Steps($('#hud'), sound);
+  const steps = new Steps(hud, game, sound);
   const steer = wireInput({ canvas, game, hud, menu, hooks });
   audio.load();
 
@@ -98,12 +97,15 @@ async function boot() {
 
   const scale = () => document.documentElement.style.setProperty('--scale', settings.get('scale'));
   scale();
+  const points = () => pointers(settings.get('pointer'), settings.get('pointersize')).forEach(([k, v]) => document.documentElement.style.setProperty(`--point-${k}`, v));
+  points();
   game.option('spiders', +settings.get('spiders'));
   game.option('bars', +settings.get('bars'));
   settings.watch((k, v) => {
     if (k === 'quality') game.option('quality', auto());
     else if (['mood', 'spiders', 'bars'].includes(k)) game.option(k, +v);
     else if (k === 'scale') scale();
+    else if (k === 'pointer' || k === 'pointersize') points();
   });
   addEventListener('resize', () => { game.resize(...fit()); });
 
@@ -169,12 +171,13 @@ async function boot() {
     steer();
     game.frame(now);
     attend();
+    steps.look(game);
     const h = game.hud(now);
     if (h) {
       const d = JSON.parse(h);
       if (st.game) {
         hud.update(d);
-        steps.watch(hud.d, game.outline());
+        steps.watch(hud.d);
         if (d.state) outcome(d.state);
       }
     }
