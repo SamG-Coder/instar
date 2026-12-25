@@ -1,7 +1,7 @@
 // The interface during a match. Draws what the game reports, sends back
 // action names. All sizes are in em, so one font size scales everything.
 
-import { $, el, clock, mods, roman } from './util.js';
+import { $, el, clock, hand, mods, roman } from './util.js';
 import { glyph, pic, emblem } from './icons.js';
 import { settings } from './store.js';
 
@@ -134,7 +134,7 @@ export class Hud {
     $('[data-do=speed]', this.tools).hidden = s.online;
     $('[data-do=pause]', this.tools).innerHTML = glyph(s.paused ? 'play' : 'pause');
     $('[data-do=chat]', this.tools).hidden = !s.online;
-    const hint = s.hint || (s.hover ? `<b style="color:${this.color(s.hover[2])}">${esc(s.hover[0])}</b> ${esc(s.hover[1])}` : '');
+    const hint = (hand.fingers && s.hint ? s.hint.replace(/ (Shift|R turns).*/, '').replace('Click', 'Tap') : s.hint) || (s.hover ? `<b style="color:${this.color(s.hover[2])}">${esc(s.hover[0])}</b> ${esc(s.hover[1])}` : '');
     if (hint !== this.hintNow) { this.hintNow = hint; this.hint.innerHTML = hint; this.hint.classList.toggle('soft', !s.hint); }
     const words = s.settling ? 'The host has left. Settling who carries on…'
       : s.waiting?.length ? `Waiting for ${s.waiting.join(' and ')}…`
@@ -216,7 +216,8 @@ export class Hud {
       setTimeout(() => t.classList.remove('hit'), 90);
     } else if (t.dataset.act) {
       this.hooks.sound('click');
-      this.game.act(t.dataset.act, mods(e));
+      // Fingers have no Ctrl: for them the button means the whole army.
+      this.game.act(t.dataset.act, t.dataset.act === 'army' && e.pointerType === 'touch' ? mods({ ctrlKey: true }) : mods(e));
     } else if (t.dataset.do) {
       this.hooks.sound('click');
       this.hooks[t.dataset.do]();

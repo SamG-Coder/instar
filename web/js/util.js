@@ -35,3 +35,7 @@ export const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 export const pick = (a) => a[Math.floor(Math.random() * a.length)];
 export const hex = (n) => [...crypto.getRandomValues(new Uint8Array(n))].map((b) => b.toString(16).padStart(2, '0')).join('');
 export const roman = (n) => ['I', 'II', 'III', 'IV'][n] ?? String(n + 1);
+
+/** Is the match being led with fingers? Known at the start on a phone, elsewhere from the first touch. */
+export const hand = { fingers: navigator.maxTouchPoints > 0 && matchMedia('(pointer: coarse)').matches };
+addEventListener('pointerdown', (e) => { hand.fingers = e.pointerType === 'touch'; }, true);

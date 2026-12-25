@@ -1,7 +1,7 @@
 // First steps: small tasks, one at a time. Each says exactly what to press,
 // makes that button glow and ticks itself off. The rival sleeps meanwhile.
 
-import { el } from './util.js';
+import { el, hand } from './util.js';
 import { glyph } from './icons.js';
 
 const MOUND = 0, CELL = 1, NECTARY = 2, PIT = 6, FORAGER = 0, BITER = 1;
@@ -61,6 +61,19 @@ const STEPS = [
     ['Press <kbd>Q</kbd> (<b>Attack-move</b>), then <b>click</b> the rival\'s colony. "Show me" takes you there.', (d) => d.state.winner != null, 'amove']] },
 ];
 
+// The same for fingers, which have no right button, no wheel and no keys.
+const TOUCH = [
+  [/Move the mouse to .*/, '<b>Drag</b> with one finger to look around.'],
+  [/Turn the <b>mouse wheel<\/b>/, '<b>Pinch</b> with two fingers'],
+  [/ \(<kbd>H<\/kbd>\)/, ''],
+  [/Hold the <b>left<\/b> mouse button and drag a box/, 'Hold a finger still for a moment, then <b>drag a box</b>'],
+  [/hold <kbd>Ctrl<\/kbd> and press/, 'press'],
+  [/<kbd>[A-Z]<\/kbd> \(<b>(.*?)<\/b>\)/, 'the glowing <b>$1</b>'],
+  [/button <kbd>[A-Z]<\/kbd>/, 'button'],
+  [/right-click/g, 'tap'], [/Right-click/g, 'Tap'], [/click/g, 'tap'], [/Click/g, 'Tap'],
+];
+const words = (text) => (hand.fingers ? TOUCH.reduce((t, [a, b]) => t.replace(a, b), text) : text);
+
 export class Steps {
   constructor(hud, game, sound) {
     Object.assign(this, { hud, game, sound });
@@ -117,11 +130,11 @@ export class Steps {
     // The first thing still to do is the one that counts.
     const ticks = s.todo.map((t) => !!t[1](d, m)), at = ticks.indexOf(false);
     const c = s.count?.(d, m), tally = c ? `${Math.max(0, Math.min(c[0], c[1]))} / ${c[1]}` : '';
-    const now = ticks.join() + tally;
+    const now = ticks.join() + tally + hand.fingers;
     if (now !== this.now) {
       this.now = now;
       this.tally.textContent = tally;
-      this.list.innerHTML = s.todo.map(([text], i) => `<li class="${ticks[i] ? 'ticked' : i === at ? 'next' : ''}"><i>${ticks[i] ? glyph('check') : i + 1}</i><span>${text.replace(/<kbd>([A-Z])<\/kbd>/g, (_, k) => `<kbd>${this.hud.label(k)}</kbd>`)}</span></li>`).join('');
+      this.list.innerHTML = s.todo.map(([text], i) => `<li class="${ticks[i] ? 'ticked' : i === at ? 'next' : ''}"><i>${ticks[i] ? glyph('check') : i + 1}</i><span>${words(text).replace(/<kbd>([A-Z])<\/kbd>/g, (_, k) => `<kbd>${this.hud.label(k)}</kbd>`)}</span></li>`).join('');
     }
     this.glow(at < 0 ? null : s.todo[at][2]);
     if (at >= 0) return;

@@ -346,3 +346,28 @@ dialog { border: 0; padding: 1.4em 1.6em; max-width: 36em; color: var(--ink); } 
 
 @media (max-width: 800px) { .table, .guide, .colony { grid-template-columns: 1fr; } .guide { height: auto; } .index { max-height: 14em; } .seat { grid-template-columns: 1.2em 1fr 7em 2em; } .seat > :nth-child(n+5) { display: none; } .hero { float: none; } }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+
+/* Phones. Held sideways there is little height: a lesson shows only what comes next. */
+@media (pointer: coarse) {
+  .cell kbd { display: none; }
+}
+@media (pointer: coarse) and (max-height: 480px) {
+  #steps { top: 3.7em; width: 23em; padding: .5em .8em .6em; }
+  #steps > p, #steps li { display: none; }
+  #steps li.next { display: flex; }
+  #steps ol { margin: .2em 0 0; }
+  #steps .does { padding: .45em 0 0; }
+}
+/* Held upright there is little width: the panel stands on the map and the orders. */
+@media (pointer: coarse) and (max-width: 560px) {
+  #top { left: .4em; transform: none; gap: 0; padding: .2em .3em; }
+  #top .res { min-width: 0; padding: .15em .35em; }
+  #top .age span, #top .time { display: none; }
+  #tools { top: 3.6em; left: .4em; right: auto; }
+  #steps { top: 7.4em; }
+  #mapbox { font-size: .8em; }
+  #panel, .nocard #panel { left: .5em; right: .5em; bottom: 13.4em; }
+  #hint { bottom: 25.4em; }
+  #feed { bottom: 27.5em; max-width: 80vw; }
+  #say { bottom: 25.4em; width: 30em; }
+}
